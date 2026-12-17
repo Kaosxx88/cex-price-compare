@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- Only this site's own files may run; the page only talks to CeX's search and postcodes.io -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://search.webuy.io https://api.postcodes.io; base-uri 'none'; form-action 'none'">
+<title>Unofficial CeX price search</title>
+<meta name="description" content="Compare CeX buy prices, cash and voucher offers, price changes and stock in your nearest stores, all in one table. Unofficial, free, no sign-in.">
+<meta name="theme-color" content="#161413">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- link previews (WhatsApp, Messages, Slack…) -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Unofficial CeX price search">
+<meta property="og:description" content="Compare CeX prices, cash and voucher offers and stock near you, in one table.">
+<meta property="og:url" content="https://kaosxx88.github.io/cex-price-compare/">
+<meta property="og:image" content="https://kaosxx88.github.io/cex-price-compare/docs/hero.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css?v=58">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<header>
+  <form id="search" autocomplete="off">
+    <div class="brand"><small>Unofficial</small><span>CeX</span> price <span>search</span></div>
+    <input id="q" name="q" type="search" placeholder="Search CeX, e.g. ps5 — or several at once: iphone 13, iphone 14" autofocus>
+    <button type="submit">Search</button>
+    <!-- Phones only: opens/closes the filters below (on a computer they are always shown). -->
+    <button type="button" id="filters-toggle" class="ghost filtbtn" aria-expanded="false" aria-controls="filters">Filters</button>
+  </form>
+  <div class="filters" id="filters">
+    <label>Country
+      <select id="country"></select>
+    </label>
+    <label>Department
+      <select id="super_category"><option value="">All</option></select>
+    </label>
+    <!-- Category: tick one or more (app.js renderCats); the picks are kept in the hidden field, joined by "|" -->
+    <input type="hidden" id="category" value="">
+    <div class="catpick" id="catpick"></div>
+    <div class="storepick">
+      <span class="lbl">Stores <small>(up to 3)</small></span>
+      <div id="store-box" class="storebox">
+        <span id="store-chips"></span>
+        <input id="store" type="text" placeholder="All stores — click to choose" autocomplete="off" aria-label="Choose stores">
+      </div>
+      <div id="store-menu" class="storemenu" hidden></div>
+    </div>
+    <label><span id="price-lbl">Price £</span>
+      <span class="range">
+        <input id="min_price" type="number" min="0" step="1" placeholder="min">
+        <span>–</span>
+        <input id="max_price" type="number" min="0" step="1" placeholder="max">
+      </span>
+    </label>
+    <!-- Phones only: on a computer, the table's column headers sort (and set this). -->
+    <label id="sort-label" class="phone-only">Sort
+      <select id="sort">
+        <option value="">Relevance</option>
+        <option value="price">Price: low to high</option>
+        <option value="-price">Price: high to low</option>
+        <option value="-cash">Cash trade-in: highest</option>
+        <option value="cash">Cash trade-in: lowest</option>
+        <option value="-voucher">Voucher trade-in: highest (this page)</option>
+        <option value="voucher">Voucher trade-in: lowest (this page)</option>
+        <option value="name">Name A–Z</option>
+        <option value="-name">Name Z–A</option>
+      </select>
+    </label>
+    <label>Per page
+      <select id="per_page">
+        <option>24</option><option selected>48</option><option>96</option><option>170</option>
+      </select>
+    </label>
+    <label class="check"><input id="in_stock" type="checkbox" checked> In stock only</label>
+    <!-- Shown when any filter is on: puts every filter back to how the page starts (app.js) -->
+    <button type="button" id="clear-filters" class="ghost clearall" hidden>&#x2715; Clear filters</button>
+  </div>
+  <div id="specs" class="specbar" hidden></div>
+</header>
+
+<main>
+  <div id="status" class="status" role="status"></div>
+  <div id="results"></div>
+  <nav id="pager" class="pager" hidden>
+    <button id="prev" type="button">← Previous</button>
+    <span id="pageinfo"></span>
+    <button id="next" type="button">Next →</button>
+  </nav>
+</main>
+
+<dialog id="stores">
+  <form method="dialog">
+    <h2 id="stores-title">Stores</h2>
+    <div id="stores-near"></div>
+    <input id="stores-filter" type="search" placeholder="Filter stores, e.g. London">
+    <div id="stores-body"></div>
+    <button>Close</button>
+  </form>
+</dialog>
+
+<dialog id="keys">
+  <form id="keys-form" autocomplete="off">
+    <h2>Search keys</h2>
+    <p id="keys-current" class="muted"></p>
+    <p class="muted">CeX's search refused to answer without a key, so it may have started requiring one.
+      Paste one here, taken from the CeX website. It is kept <b>in this browser only</b>.</p>
+    <ol class="help">
+      <li>Open <a href="https://uk.webuy.com/search?stext=ps5" target="_blank" rel="noopener">uk.webuy.com/search?stext=ps5</a> and press F12.</li>
+      <li>In the <b>Network</b> tab, type <code>queries</code> in the filter box (reload the page if nothing shows).</li>
+      <li>Right-click the <code>queries</code> request → <b>Copy</b> → <b>Copy URL</b>, and paste it below.</li>
+    </ol>
+    <label>Request URL <small>(fills both fields)</small>
+      <input id="keys-url" type="text" placeholder="https://search.webuy.io/1/indexes/*/queries?x-algolia-...">
+    </label>
+    <label>Application ID
+      <input id="keys-app" type="text" spellcheck="false" required>
+    </label>
+    <label>API key
+      <input id="keys-key" type="password" spellcheck="false" required>
+    </label>
+    <p id="keys-msg" role="status"></p>
+    <div class="row">
+      <button type="submit" id="keys-save">Test and save</button>
+      <button type="button" class="ghost" id="keys-reset" hidden>Use the site's keys again</button>
+      <button type="button" class="ghost" id="keys-cancel">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- GitHub button (bottom right): opens this project on GitHub -->
+<a id="gh" class="ghbtn" href="https://github.com/kaosxx88/cex-price-compare" target="_blank" rel="noopener" aria-label="This project on GitHub">
+  <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+  GitHub
+</a>
+<footer>Unofficial, not affiliated with CeX. Searches go straight from your browser to CeX; postcodes, if you use them, go to postcodes.io. Nothing is stored anywhere else.<br><span class="credit">Postcode data: <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a>. Contains OS data © Crown copyright and database right.</span></footer>
+<script src="bg.js?v=4"></script>
+<script src="stores-uk.js?v=2"></script>
+<script src="cex.js?v=8"></script>
+<script src="app.js?v=41"></script>
+</body>
+</html>
